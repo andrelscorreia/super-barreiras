@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Super Barreiras 3D · Canto do Sossego — Corrida com Obstáculos</title>
+    <meta
+      name="description"
+      content="Super Barreiras 3D no Canto do Sossego: corrida de obstáculos até 6 jogadores no celular via QR Code com pistas de 100m, 300m ou 500m."
+    />
+    <meta property="og:title" content="Super Barreiras 3D · Canto do Sossego" />
+    <meta
+      property="og:description"
+      content="Corrida 3D de obstáculos para 1 a 6 jogadores com controle de SNES no celular, 3 câmeras e modo Torneio."
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+    <style>
+      :root {
+        --bg-deep: #091224;
+        --surface: rgba(11, 18, 36, 0.94);
+        --border-subtle: rgba(255, 255, 255, 0.14);
+        --gold: #facc15;
+        --green: #22c55e;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg-deep);
+        color: #f8fafc;
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      #canvas-mount {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+      }
+
+      .hud-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+      }
+
+      .interactive {
+        pointer-events: auto;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      body.is-preview .hud-layer {
+        display: none !important;
+      }
+
+      /* Barra Superior Durante a Corrida */
+      .top-hud {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: rgba(10, 17, 34, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 12px;
+        padding: 8px 18px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        max-width: calc(100vw - 24px);
+      }
+
+      .hud-stat {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        white-space: nowrap;
+      }
+
+      .hud-label {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #94a3b8;
+        text-transform: uppercase;
+      }
+
+      .hud-value {
+        font-family: 'JetBrains Mono', monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 18px;
+        font-weight: 700;
+        color: #ffffff;
+      }
+
+      .hud-value.gold {
+        color: var(--gold);
+      }
+
+      .hud-divider {
+        width: 1px;
+        height: 28px;
+        background: rgba(255, 255, 255, 0.14);
+        flex-shrink: 0;
+      }
+
+      .track-progress-wrap {
+        width: clamp(160px, 24vw, 320px);
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .track-progress-bar {
+        position: relative;
+        width: 100%;
+        height: 10px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+
+      .prog-dot {
+        position: absolute;
+        top: 50%;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 2px solid #ffffff;
+        transform: translate(-50%, -50%);
+        transition: left 0.08s linear;
+      }
+
+      /* Banner Central de Largada */
+      .countdown-banner {
+        position: fixed;
+        top: 32%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        background: rgba(9, 15, 30, 0.92);
+        border: 2px solid var(--gold);
+        border-radius: 18px;
+        padding: 18px 42px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      }
+
+      .countdown-text {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 72px;
+        font-weight: 900;
+        line-height: 1;
+        color: var(--gold);
+      }
+
+      .countdown-sub {
+        margin-top: 6px;
+        font-size: 15px;
+        font-weight: 700;
+        color: #e2e8f0;
+      }
+
+      /* Aviso Cômico de Capote */
+      .tumble-callout {
+        position: fixed;
+        top: 84px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(127, 29, 29, 0.92);
+        border: 2px solid #facc15;
+        border-radius: 12px;
+        padding: 8px 20px;
+        text-align: center;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      }
+      .tumble-callout-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 30px;
+        font-weight: 900;
+        color: #fde047;
+        line-height: 1;
+        letter-spacing: 0.04em;
+      }
+      .tumble-callout-sub {
+        font-size: 12px;
+        font-weight: 700;
+        color: #ffffff;
+        margin-top: 2px;
+      }
+
+      /* Flash e Badge de Photo-Finish */
+      .photo-flash {
+        position: fixed;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.28s ease-out;
+        z-index: 40;
+      }
+      .photo-flash.active {
+        opacity: 0.72;
+        transition: none;
+      }
+      .photo-finish-badge {
+        position: fixed;
+        top: 84px;
+        right: 22px;
+        background: rgba(15, 23, 42, 0.92);
+        border: 2px solid #facc15;
+        color: #fde047;
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 20px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        padding: 6px 14px;
+        border-radius: 10px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      /* Dock Inferior na Corrida */
+      .bottom-dock {
+        position: fixed;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(10, 17, 34, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 10px;
+        padding: 6px 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: calc(100vw - 24px);
+      }
+
+      .dock-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #f8fafc;
+        border-radius: 7px;
+        padding: 6px 11px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .dock-btn:hover {
+        background: rgba(255, 255, 255, 0.18);
+      }
+
+      /* Overlays (Lobby / Pódio / Pausa) */
+      .overlay-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(6, 11, 24, 0.72);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        overflow-y: auto;
+      }
+
+      .lobby-card {
+        width: 100%;
+        max-width: 1120px;
+        background: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 20px;
+        padding: 24px 28px;
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+      }
+
+      .lobby-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        flex-wrap: wrap;
+      }
+
+      .lobby-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 38px;
+        font-weight: 900;
+        letter-spacing: 0.02em;
+        line-height: 1;
+        color: #ffffff;
+      }
+
+      .lobby-subtitle {
+        margin-top: 4px;
+        font-size: 13.5px;
+        color: #94a3b8;
+      }
+
+      .lobby-grid {
+        display: grid;
+        grid-template-columns: 310px 1fr;
+        gap: 24px;
+        margin-top: 18px;
+        align-items: start;
+      }
+
+      @media (max-width: 900px) {
+        .lobby-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .qr-panel {
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 10px;
+      }
+
+      .qr-frame {
+        background: #ffffff;
+        padding: 10px;
+        border-radius: 12px;
+        width: 196px;
+        height: 196px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .room-code-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #94a3b8;
+      }
+
+      .room-code-digits {
+        font-family: 'JetBrains Mono', monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 30px;
+        font-weight: 700;
+        letter-spacing: 0.2em;
+        color: var(--gold);
+      }
+
+      .qr-help {
+        font-size: 12px;
+        color: #cbd5e1;
+        line-height: 1.45;
+      }
+
+      .qr-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      .link-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #f8fafc;
+        border-radius: 8px;
+        padding: 7px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .link-btn:hover {
+        background: rgba(255, 255, 255, 0.16);
+      }
+
+      .cast-preview-box {
+        width: 100%;
+        border-radius: 12px;
+        background: #ffffff;
+        padding: 6px;
+        overflow: hidden;
+      }
+      .cast-preview-box img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 8px;
+      }
+
+      .right-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .slots-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+
+      @media (max-width: 680px) {
+        .slots-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      .slot-card {
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 12px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .slot-card.connected {
+        background: rgba(20, 35, 65, 0.95);
+        border-width: 2px;
+      }
+
+      .slot-card.keyboard-ready {
+        border-color: rgba(250, 204, 21, 0.45);
+      }
+
+      .slot-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .slot-lane {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+      }
+
+      .slot-status {
+        font-size: 11px;
+        font-weight: 700;
+        color: #94a3b8;
+      }
+      .slot-status.ok {
+        color: #4ade80;
+      }
+
+      .slot-char-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .slot-char-name {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #e2e8f0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .slot-char-btns {
+        display: flex;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .mini-char-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: #f8fafc;
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .mini-char-btn:hover {
+        background: rgba(250, 204, 21, 0.25);
+        border-color: var(--gold);
+      }
+
+      .controls-guide {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: #cbd5e1;
+      }
+      .controls-guide strong {
+        color: #ffffff;
+      }
+
+      .options-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        padding-top: 6px;
+      }
+
+      .options-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .seg-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .seg-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: #94a3b8;
+        min-width: 72px;
+      }
+
+      .seg-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #e2e8f0;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .seg-btn.active {
+        background: var(--gold);
+        color: #0f172a;
+        border-color: var(--gold);
+      }
+
+      .primary-btn {
+        background: var(--green);
+        color: #052e16;
+        border: none;
+        border-radius: 12px;
+        padding: 14px 28px;
+        font-size: 16px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .primary-btn:hover {
+        background: #4ade80;
+      }
+
+      .secondary-btn {
+        background: rgba(30, 41, 59, 0.92);
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        padding: 12px 22px;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      /* Card Pódio e Pausa */
+      .modal-card {
+        width: 100%;
+        max-width: 680px;
+        max-height: calc(100vh - 36px);
+        overflow-y: auto;
+        background: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 20px;
+        padding: 24px 26px;
+        text-align: center;
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+      }
+
+      .modal-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 40px;
+        font-weight: 900;
+        color: var(--gold);
+        line-height: 1;
+      }
+
+      .modal-sub {
+        margin-top: 6px;
+        font-size: 14px;
+        color: #cbd5e1;
+      }
+
+      .podium-split {
+        margin: 16px 0 18px;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+        text-align: left;
+      }
+      @media (min-width: 720px) {
+        .podium-split.with-photo {
+          grid-template-columns: 1.2fr 0.95fr;
+          align-items: start;
+        }
+      }
+
+      .podium-list {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        text-align: left;
+      }
+
+      .photo-finish-box {
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(250, 204, 21, 0.45);
+        border-radius: 12px;
+        padding: 10px;
+      }
+      .photo-finish-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 16px;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        color: var(--gold);
+        margin-bottom: 6px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .photo-finish-img {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        display: block;
+      }
+      .photo-finish-caption {
+        margin-top: 6px;
+        font-size: 12px;
+        color: #cbd5e1;
+        text-align: center;
+      }
+
+      .tournament-box {
+        margin-bottom: 16px;
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        padding: 12px 14px;
+        text-align: left;
+      }
+      .tournament-head {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 18px;
+        font-weight: 900;
+        color: #93c5fd;
+        letter-spacing: 0.04em;
+        margin-bottom: 8px;
+      }
+      .tournament-chips {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 6px;
+      }
+      .tourn-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .tourn-chip.leader {
+        border-color: var(--gold);
+        background: rgba(250, 204, 21, 0.12);
+      }
+
+      .awards-grid {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+        gap: 8px;
+      }
+      .award-card {
+        background: rgba(250, 204, 21, 0.08);
+        border: 1px solid rgba(250, 204, 21, 0.3);
+        border-radius: 10px;
+        padding: 8px 10px;
+        text-align: left;
+      }
+      .award-label {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--gold);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .award-winner {
+        font-size: 14px;
+        font-weight: 800;
+        color: #ffffff;
+        margin-top: 2px;
+      }
+      .award-detail {
+        font-size: 11px;
+        color: #cbd5e1;
+      }
+
+      .podium-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        padding: 8px 12px;
+      }
+
+      .podium-row.first {
+        border-color: var(--gold);
+        background: rgba(250, 204, 21, 0.12);
+      }
+
+      .podium-rank {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 24px;
+        font-weight: 900;
+        color: var(--gold);
+        min-width: 30px;
+      }
+
+      .podium-badge {
+        width: 10px;
+        height: 26px;
+        border-radius: 4px;
+        flex-shrink: 0;
+      }
+
+      .podium-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .podium-name {
+        font-size: 14px;
+        font-weight: 800;
+        color: #ffffff;
+      }
+
+      .podium-stats {
+        font-size: 11px;
+        color: #94a3b8;
+      }
+
+      .podium-time {
+        font-family: 'JetBrains Mono', monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 15px;
+        font-weight: 700;
+        color: #f8fafc;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="canvas-mount"></div>
+
+    <div class="hud-layer">
+      <!-- HUD da Corrida -->
+      <div id="top-hud" class="top-hud hidden">
+        <div id="stage-hud-stat" class="hud-stat hidden">
+          <span class="hud-label">Torneio</span>
+          <span id="stage-hud-value" class="hud-value" style="font-size: 17px; color: #93c5fd;">1/3</span>
+        </div>
+        <div id="stage-hud-div" class="hud-divider hidden"></div>
+        <div class="hud-stat">
+          <span class="hud-label">Tempo</span>
+          <span id="race-clock" class="hud-value gold">00.00s</span>
+        </div>
+        <div class="hud-divider"></div>
+        <div class="track-progress-wrap">
+          <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #cbd5e1;">
+            <span id="leader-text">1º --</span>
+            <span id="dist-goal-label">100m</span>
+          </div>
+          <div id="track-progress-bar" class="track-progress-bar"></div>
+        </div>
+      </div>
+
+      <!-- Contagem Regressiva -->
+      <div id="countdown-banner" class="countdown-banner hidden">
+        <div id="countdown-text" class="countdown-text">3</div>
+        <div id="countdown-sub" class="countdown-sub">Preparar...</div>
+      </div>
+
+      <!-- Aviso Cômico de Tombo / Queimada -->
+      <div id="tumble-callout" class="tumble-callout hidden">
+        <div id="tumble-callout-title" class="tumble-callout-title">CAPOTE!</div>
+        <div id="tumble-callout-sub" class="tumble-callout-sub"></div>
+      </div>
+
+      <!-- Flash e Indicador de Photo-Finish -->
+      <div id="photo-flash" class="photo-flash"></div>
+      <div id="photo-finish-badge" class="photo-finish-badge hidden">PHOTO FINISH · CÂMERA LENTA</div>
+
+      <!-- Lobby Inicial com QR Code e até 6 Jogadores -->
+      <div id="lobby-overlay" class="overlay-backdrop interactive">
+        <div class="lobby-card">
+          <div class="lobby-header">
+            <div>
+              <h1 class="lobby-title">SUPER BARREIRAS 3D · ATLETISMO EM FAMÍLIA</h1>
+              <p class="lobby-subtitle">
+                De 1 a 6 jogadores na mesma pista! Pule os obstáculos no tempo certo — ninguém tem vantagem, vence quem pular melhor.
+              </p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #94a3b8; white-space: nowrap;">
+              <span id="peer-status-text">Gerando sala...</span>
+              <button id="lobby-mute-btn" type="button" class="link-btn">Som: Ligado</button>
+              <button id="lobby-fullscreen-btn" type="button" class="link-btn">Tela Cheia</button>
+            </div>
+          </div>
+
+          <div class="lobby-grid">
+            <div class="qr-panel">
+              <div id="qrcode-container" class="qr-frame"></div>
+              <div class="room-code-label">CÓDIGO DA SALA</div>
+              <div id="room-code-display" class="room-code-digits">----</div>
+              <p class="qr-help">
+                Escaneie com o celular para usar o controle de SNES (até 6 pessoas ao mesmo tempo!).
+              </p>
+              <div class="qr-actions">
+                <a id="open-controller-link" href="controle.html" target="_blank" rel="noopener noreferrer" class="link-btn">
+                  Abrir Controle
+                </a>
+                <button id="copy-link-btn" type="button" class="link-btn">Copiar Link</button>
+              </div>
+              <div class="cast-preview-box">
+                <img
+                  src="/assets/aistudio/image_dd591a16.png"
+                  onerror="this.onerror=null;this.src='personagens.png';"
+                  alt="Personagens disponíveis para escolher"
+                />
+              </div>
+            </div>
+
+            <div class="right-panel">
+              <div id="slots-grid" class="slots-grid"></div>
+
+              <div class="controls-guide">
+                <strong>Controle SNES (Celular):</strong> <strong>▶</strong> Corre · <strong>◀</strong> Freia · <strong>B</strong> Pula (com buffer de tolerância!) · <strong>Y</strong> Acena p/ Câmera · <strong>A</strong> Olha pro Lado · <strong>X</strong> Corre de Costas (sem vantagem!)<br />
+                <strong>Teclado (Jogador 1):</strong> <strong>→ / D</strong> Corre · <strong>Espaço / ↑</strong> Pula · <strong>1</strong> Acenar · <strong>2</strong> Olhar pro Lado · <strong>3</strong> Correr de Costas
+              </div>
+
+              <div class="options-row">
+                <div class="options-stack">
+                  <div class="seg-group">
+                    <span class="seg-label">Modo:</span>
+                    <button type="button" class="seg-btn active" data-mode="single">Prova Única</button>
+                    <button type="button" class="seg-btn" data-mode="tournament">Torneio (3 Provas)</button>
+                  </div>
+                  <div id="dist-seg-group" class="seg-group">
+                    <span class="seg-label">Distância:</span>
+                    <button type="button" class="seg-btn active" data-dist="100">100 Metros</button>
+                    <button type="button" class="seg-btn" data-dist="300">300 Metros</button>
+                    <button type="button" class="seg-btn" data-dist="500">500 Metros</button>
+                  </div>
+                  <div class="seg-group">
+                    <span class="seg-label">Obstáculos:</span>
+                    <button type="button" class="seg-btn" data-density="low">Baixo</button>
+                    <button type="button" class="seg-btn" data-density="medium">Médio</button>
+                    <button type="button" class="seg-btn active" data-density="high">Máximo</button>
+                  </div>
+                  <div class="seg-group">
+                    <span class="seg-label">Câmera:</span>
+                    <button type="button" class="seg-btn" data-cam="back">De Trás</button>
+                    <button type="button" class="seg-btn active" data-cam="45">45 Graus</button>
+                    <button type="button" class="seg-btn" data-cam="side">De Lado</button>
+                  </div>
+                  <div class="seg-group">
+                    <span class="seg-label">Seguir:</span>
+                    <button type="button" class="seg-btn active" data-focus="leader">1º Colocado</button>
+                    <button type="button" class="seg-btn" data-focus="players">Jogadores</button>
+                  </div>
+                  <div class="seg-group">
+                    <span class="seg-label">NPCs:</span>
+                    <button type="button" class="seg-btn" id="npc-remove-btn">− 1 NPC</button>
+                    <button type="button" class="seg-btn" id="npc-add-btn">+ 1 NPC</button>
+                    <button type="button" class="seg-btn" data-bots="on">Encher (6)</button>
+                    <button type="button" class="seg-btn" data-bots="off">Sem NPCs</button>
+                  </div>
+                </div>
+
+                <button id="start-race-btn" type="button" class="primary-btn">Iniciar Corrida</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pódio Final -->
+      <div id="podium-overlay" class="overlay-backdrop interactive hidden">
+        <div class="modal-card">
+          <div id="podium-title" class="modal-title">FIM DA PROVA!</div>
+          <div id="podium-subtitle" class="modal-sub">Resultado Oficial</div>
+          <div id="podium-split" class="podium-split">
+            <div id="podium-list" class="podium-list"></div>
+            <div id="photo-finish-box" class="photo-finish-box hidden">
+              <div class="photo-finish-title">
+                <span>PHOTO FINISH</span>
+                <span id="photo-finish-gap"></span>
+              </div>
+              <img id="photo-finish-img" class="photo-finish-img" alt="Foto da chegada" />
+              <div id="photo-finish-caption" class="photo-finish-caption"></div>
+            </div>
+          </div>
+          <div id="tournament-box" class="tournament-box hidden">
+            <div id="tournament-head" class="tournament-head">PLACAR DO TORNEIO</div>
+            <div id="tournament-chips" class="tournament-chips"></div>
+            <div id="awards-grid" class="awards-grid hidden"></div>
+          </div>
+          <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+            <button id="rematch-btn" type="button" class="primary-btn">Correr Novamente</button>
+            <button id="back-lobby-btn" type="button" class="secondary-btn">Voltar ao Lobby</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pausa -->
+      <div id="pause-overlay" class="overlay-backdrop interactive hidden">
+        <div class="modal-card" style="max-width: 420px;">
+          <div class="modal-title">CORRIDA PAUSADA</div>
+          <div class="modal-sub">Respire fundo antes da próxima barreira!</div>
+          <div style="margin-top: 22px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+            <button id="resume-btn" type="button" class="primary-btn">Continuar</button>
+            <button id="pause-restart-btn" type="button" class="secondary-btn">Reiniciar</button>
+            <button id="pause-lobby-btn" type="button" class="secondary-btn">Lobby</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dock Inferior Durante a Prova -->
+      <div id="race-dock" class="bottom-dock interactive hidden">
+        <button id="toggle-cam-btn" type="button" class="dock-btn">Câmera: 45 Graus</button>
+        <button id="toggle-focus-btn" type="button" class="dock-btn">Seguir: 1º Colocado</button>
+        <button id="mute-btn" type="button" class="dock-btn">Som: Ligado</button>
+        <button id="fullscreen-btn" type="button" class="dock-btn">Tela Cheia</button>
+        <button id="pause-btn" type="button" class="dock-btn">Pausar</button>
+        <button id="lobby-btn" type="button" class="dock-btn">Lobby (<span id="mini-code">----</span>)</button>
+      </div>
+    </div>
+
+    <script src="game.js"></script>
+  </body>
+</html>

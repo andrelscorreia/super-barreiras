@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Controle SNES · Super Barreiras 3D — Canto do Sossego</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+
+    <style>
+      :root {
+        --shell-light: #d3d5da;
+        --dpad-black: #1b1e26;
+        --lilac: #b59ee6;
+        --lilac-pressed: #9b7ee0;
+        --purple: #6b21a8;
+        --purple-pressed: #581c87;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #111827;
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        color: #f8fafc;
+        touch-action: none;
+      }
+
+      .page-wrap {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        padding: env(safe-area-inset-top, 8px) env(safe-area-inset-right, 12px)
+          env(safe-area-inset-bottom, 10px) env(safe-area-inset-left, 12px);
+        gap: 6px;
+      }
+
+      .top-banner {
+        width: 100%;
+        max-width: 780px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: #1e293b;
+        border: 2px solid #334155;
+        border-radius: 12px;
+        padding: 7px 14px;
+        min-height: 44px;
+      }
+
+      .top-banner.connected {
+        background: #13284b;
+        border-color: #facc15;
+      }
+
+      .banner-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: clamp(18px, 3.4vw, 24px);
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        color: #ffffff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .banner-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .room-label {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        font-weight: 700;
+        color: #cbd5e1;
+        white-space: nowrap;
+      }
+
+      .top-btn {
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #f8fafc;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      /* Corpo SNES Clássico */
+      .snes-stage {
+        flex: 1;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 0;
+      }
+
+      .snes-body {
+        position: relative;
+        width: min(94vw, 760px);
+        height: min(68vh, 330px);
+        min-height: 238px;
+        background: linear-gradient(180deg, #e2e4e8 0%, var(--shell-light) 48%, #b9bcc4 100%);
+        border-radius: 150px 150px 145px 145px / 145px 145px 145px 145px;
+        box-shadow:
+          0 18px 40px rgba(0, 0, 0, 0.55),
+          inset 0 4px 6px rgba(255, 255, 255, 0.85),
+          inset 0 -8px 14px rgba(0, 0, 0, 0.22);
+        border: 3px solid #9ca3af;
+        display: grid;
+        grid-template-columns: 1.1fr 0.85fr 1.15fr;
+        align-items: center;
+        padding: 16px 26px;
+      }
+
+      .left-pad-zone {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .dpad-well {
+        position: relative;
+        width: clamp(134px, 22vw, 174px);
+        height: clamp(134px, 22vw, 174px);
+        border-radius: 50%;
+        background: radial-gradient(circle, #a8acb6 0%, #c4c7cf 72%, #9a9ea8 100%);
+        box-shadow:
+          inset 0 4px 8px rgba(0, 0, 0, 0.28),
+          0 2px 3px rgba(255, 255, 255, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+      }
+
+      .dpad-cross {
+        position: relative;
+        width: 78%;
+        height: 78%;
+        pointer-events: none;
+      }
+
+      .dpad-arm-v,
+      .dpad-arm-h {
+        position: absolute;
+        background: linear-gradient(180deg, #2b303c 0%, var(--dpad-black) 100%);
+        border-radius: 6px;
+        box-shadow:
+          0 4px 8px rgba(0, 0, 0, 0.5),
+          inset 0 2px 2px rgba(255, 255, 255, 0.14);
+      }
+
+      .dpad-arm-v {
+        left: 33%;
+        top: 0;
+        width: 34%;
+        height: 100%;
+      }
+      .dpad-arm-h {
+        top: 33%;
+        left: 0;
+        width: 100%;
+        height: 34%;
+      }
+
+      .dpad-center-dimple {
+        position: absolute;
+        left: 36%;
+        top: 36%;
+        width: 28%;
+        height: 28%;
+        border-radius: 50%;
+        background: radial-gradient(circle at 40% 35%, #111318, #242933);
+        box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
+        z-index: 2;
+      }
+
+      .dpad-arrow {
+        position: absolute;
+        z-index: 3;
+        width: 0;
+        height: 0;
+        opacity: 0.45;
+        transition: opacity 0.06s ease;
+      }
+      .dpad-arrow.active {
+        opacity: 1;
+      }
+      .dpad-arrow.left {
+        left: 7%;
+        top: 50%;
+        transform: translateY(-50%);
+        border-top: 8px solid transparent;
+        border-bottom: 8px solid transparent;
+        border-right: 11px solid #94a3b8;
+      }
+      .dpad-arrow.right {
+        right: 7%;
+        top: 50%;
+        transform: translateY(-50%);
+        border-top: 10px solid transparent;
+        border-bottom: 10px solid transparent;
+        border-left: 14px solid #facc15;
+        opacity: 0.9;
+      }
+      .dpad-arrow.right.active {
+        border-left-color: #22c55e;
+      }
+
+      .center-zone {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+      }
+
+      .snes-brand {
+        text-align: center;
+        color: #4b5563;
+      }
+
+      .snes-brand-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: clamp(16px, 2.5vw, 22px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        font-style: italic;
+      }
+
+      .snes-brand-sub {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        color: #6b7280;
+      }
+
+      .select-start-row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .pill-btn-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .pill-btn {
+        width: 44px;
+        height: 15px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #3f4451 0%, #242832 100%);
+        border: 1px solid #181a20;
+        box-shadow: 0 3px 5px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+        transform: rotate(-28deg);
+        cursor: pointer;
+        touch-action: none;
+      }
+
+      .pill-btn.pressed {
+        transform: rotate(-28deg) translateY(2px);
+        background: #111827;
+      }
+
+      .pill-label {
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #4b5563;
+      }
+
+      .right-pad-zone {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .face-circle {
+        position: relative;
+        width: clamp(152px, 25vw, 198px);
+        height: clamp(152px, 25vw, 198px);
+        border-radius: 50%;
+        background: linear-gradient(145deg, #686d78 0%, #4d515b 100%);
+        box-shadow:
+          inset 0 4px 8px rgba(0, 0, 0, 0.35),
+          0 2px 4px rgba(255, 255, 255, 0.65);
+        transform: rotate(-16deg);
+      }
+
+      .abxy-btn {
+        position: absolute;
+        width: clamp(46px, 7.6vw, 58px);
+        height: clamp(46px, 7.6vw, 58px);
+        border-radius: 50%;
+        border: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        touch-action: none;
+        transform: rotate(16deg);
+        box-shadow:
+          0 5px 10px rgba(0, 0, 0, 0.45),
+          inset 0 2px 3px rgba(255, 255, 255, 0.42);
+        transition: transform 0.05s ease;
+      }
+
+      .abxy-btn.lilac {
+        background: linear-gradient(180deg, #c6b3f0 0%, var(--lilac) 100%);
+        color: #2e1065;
+      }
+      .abxy-btn.lilac.pressed {
+        background: var(--lilac-pressed);
+        transform: rotate(16deg) scale(0.93);
+      }
+
+      .abxy-btn.purple {
+        background: linear-gradient(180deg, #7e22ce 0%, var(--purple) 100%);
+        color: #ffffff;
+      }
+      .abxy-btn.purple.pressed {
+        background: var(--purple-pressed);
+        transform: rotate(16deg) scale(0.93);
+      }
+
+      .btn-x {
+        top: 10%;
+        left: 50%;
+        margin-left: calc(clamp(46px, 7.6vw, 58px) / -2);
+      }
+      .btn-b {
+        bottom: 10%;
+        left: 50%;
+        margin-left: calc(clamp(46px, 7.6vw, 58px) / -2);
+      }
+      .btn-y {
+        left: 10%;
+        top: 50%;
+        margin-top: calc(clamp(46px, 7.6vw, 58px) / -2);
+      }
+      .btn-a {
+        right: 10%;
+        top: 50%;
+        margin-top: calc(clamp(46px, 7.6vw, 58px) / -2);
+      }
+
+      .btn-letter {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: clamp(17px, 2.8vw, 22px);
+        font-weight: 900;
+        line-height: 1;
+      }
+
+      .btn-action {
+        font-size: 8.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        opacity: 0.92;
+      }
+
+      .legend-bar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 11px;
+        color: #94a3b8;
+      }
+
+      /* Modal de Sala Manual e Troca de Personagem */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(9, 15, 30, 0.88);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 40;
+      }
+      .modal-backdrop.hidden {
+        display: none;
+      }
+
+      .modal-card {
+        width: 100%;
+        max-width: 400px;
+        max-height: 92vh;
+        overflow-y: auto;
+        touch-action: pan-y;
+        background: #1e293b;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 16px;
+        padding: 18px 20px;
+        text-align: center;
+      }
+
+      .modal-title {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 26px;
+        font-weight: 800;
+        margin-bottom: 6px;
+      }
+
+      .modal-desc {
+        font-size: 13px;
+        color: #cbd5e1;
+        margin-bottom: 14px;
+      }
+
+      .manual-input {
+        width: 100%;
+        padding: 12px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 26px;
+        font-weight: 700;
+        text-align: center;
+        letter-spacing: 0.25em;
+        border-radius: 10px;
+        border: 2px solid #475569;
+        background: #0f172a;
+        color: #facc15;
+        margin-bottom: 12px;
+      }
+
+      .char-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .char-pick-btn {
+        background: #0f172a;
+        border: 2px solid #334155;
+        color: #f8fafc;
+        border-radius: 10px;
+        padding: 10px 8px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .char-pick-btn.active {
+        border-color: #facc15;
+        background: rgba(250, 204, 21, 0.18);
+        color: #fde047;
+      }
+
+      .modal-actions {
+        display: flex;
+        gap: 10px;
+      }
+
+      .modal-btn {
+        flex: 1;
+        padding: 11px;
+        border-radius: 10px;
+        border: none;
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .modal-btn.primary {
+        background: #22c55e;
+        color: #052e16;
+      }
+      .modal-btn.secondary {
+        background: rgba(255, 255, 255, 0.12);
+        color: #f8fafc;
+      }
+
+      @media (orientation: portrait) and (max-width: 600px) {
+        .snes-body {
+          width: 96vw;
+          height: auto;
+          min-height: 340px;
+          border-radius: 36px;
+          grid-template-columns: 1fr 1fr;
+          grid-template-rows: auto auto;
+          gap: 14px;
+          padding: 18px 14px;
+        }
+        .center-zone {
+          grid-column: 1 / -1;
+          order: -1;
+          gap: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page-wrap">
+      <div id="top-banner" class="top-banner">
+        <div id="banner-title" class="banner-title">SUPER BARREIRAS · AGUARDANDO TV</div>
+        <div class="banner-right">
+          <span id="room-label" class="room-label">SALA ----</span>
+          <button id="open-char-btn" type="button" class="top-btn">Personagem</button>
+          <button id="open-manual-btn" type="button" class="top-btn">Sala</button>
+        </div>
+      </div>
+
+      <div class="snes-stage">
+        <div class="snes-body">
+          <!-- D-Pad Cruz Preto -->
+          <div class="left-pad-zone">
+            <div id="dpad" class="dpad-well">
+              <div class="dpad-cross">
+                <div class="dpad-arm-v"></div>
+                <div class="dpad-arm-h"></div>
+                <div class="dpad-center-dimple"></div>
+                <div id="arr-left" class="dpad-arrow left"></div>
+                <div id="arr-right" class="dpad-arrow right"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SELECT / START -->
+          <div class="center-zone">
+            <div class="snes-brand">
+              <div class="snes-brand-title">BARREIRAS 3D</div>
+              <div class="snes-brand-sub">CANTO DO SOSSEGO</div>
+            </div>
+            <div class="select-start-row">
+              <div class="pill-btn-wrap">
+                <button id="btn-select" type="button" class="pill-btn" aria-label="Select Trocar Câmera"></button>
+                <span class="pill-label">CÂMERA</span>
+              </div>
+              <div class="pill-btn-wrap">
+                <button id="btn-start" type="button" class="pill-btn" aria-label="Start Iniciar ou Pausar"></button>
+                <span class="pill-label">START</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Y / X / B / A Clássicos -->
+          <div class="right-pad-zone">
+            <div class="face-circle">
+              <button id="btn-x" type="button" class="abxy-btn lilac btn-x" aria-label="X Correr de Costas">
+                <span class="btn-letter">X</span>
+                <span class="btn-action">COSTAS</span>
+              </button>
+
+              <button id="btn-y" type="button" class="abxy-btn lilac btn-y" aria-label="Y Acenar">
+                <span class="btn-letter">Y</span>
+                <span class="btn-action">ACENAR</span>
+              </button>
+
+              <button id="btn-b" type="button" class="abxy-btn purple btn-b" aria-label="B Pular">
+                <span class="btn-letter">B</span>
+                <span class="btn-action">PULAR</span>
+              </button>
+
+              <button id="btn-a" type="button" class="abxy-btn purple btn-a" aria-label="A Olhar pro Lado">
+                <span class="btn-letter">A</span>
+                <span class="btn-action">OLHAR</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="legend-bar">
+        <span>▶ Segure p/ Correr</span>
+        <span>·</span>
+        <span>B: Pular</span>
+        <span>·</span>
+        <span>Y: Acenar</span>
+        <span>·</span>
+        <span>A: Olhar Lado</span>
+        <span>·</span>
+        <span>X: Correr de Costas</span>
+      </div>
+    </div>
+
+    <!-- Modal de Personagem (Masculino / Feminino) -->
+    <div id="char-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title">ESCOLHER CORREDOR</div>
+        <p class="modal-desc">Escolha seu personagem masculino ou feminino (todos têm a mesma velocidade!).</p>
+        <div id="char-grid" class="char-grid"></div>
+        <div class="modal-actions">
+          <button id="char-close" type="button" class="modal-btn primary">Pronto</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de Conexão Manual -->
+    <div id="manual-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title">CONECTAR NA TV</div>
+        <p class="modal-desc">Digite os 4 números mostrados na tela do jogo.</p>
+        <input id="manual-input" class="manual-input" type="text" inputmode="numeric" maxlength="4" placeholder="1234" />
+        <div class="modal-actions">
+          <button id="manual-cancel" type="button" class="modal-btn secondary">Fechar</button>
+          <button id="manual-connect" type="button" class="modal-btn primary">Conectar</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        'use strict';
+
+        const DEFAULT_CHARS = [
+          { id: 'bia', name: 'Bia', gender: 'F' },
+          { id: 'lia', name: 'Lia', gender: 'F' },
+          { id: 'maya', name: 'Maya', gender: 'F' },
+          { id: 'leo', name: 'Léo', gender: 'M' },
+          { id: 'teo', name: 'Téo', gender: 'M' },
+          { id: 'caio', name: 'Caio', gender: 'M' },
+        ];
+
+        const topBanner = document.getElementById('top-banner');
+        const bannerTitle = document.getElementById('banner-title');
+        const roomLabel = document.getElementById('room-label');
+        const manualModal = document.getElementById('manual-modal');
+        const manualInput = document.getElementById('manual-input');
+        const openManualBtn = document.getElementById('open-manual-btn');
+        const manualCancel = document.getElementById('manual-cancel');
+        const manualConnect = document.getElementById('manual-connect');
+
+        const charModal = document.getElementById('char-modal');
+        const charGrid = document.getElementById('char-grid');
+        const openCharBtn = document.getElementById('open-char-btn');
+        const charCloseBtn = document.getElementById('char-close');
+
+        const dpadEl = document.getElementById('dpad');
+        const arrLeft = document.getElementById('arr-left');
+        const arrRight = document.getElementById('arr-right');
+
+        const btnSelect = document.getElementById('btn-select');
+        const btnStart = document.getElementById('btn-start');
+        const btnY = document.getElementById('btn-y');
+        const btnX = document.getElementById('btn-x');
+        const btnB = document.getElementById('btn-b');
+        const btnA = document.getElementById('btn-a');
+
+        let peer = null;
+        let conn = null;
+        let myLane = 0;
+        let myCharId = 'bia';
+        let charList = DEFAULT_CHARS;
+
+        const inputState = {
+          run: false,
+          brake: false,
+          wave: false,
+          lookSide: false,
+          runBackwards: false,
+        };
+
+        function sendInput(jumpEdge = false) {
+          if (conn && conn.open) {
+            conn.send({ type: 'input', ...inputState, jumpEdge });
+          }
+        }
+
+        function renderCharOptions() {
+          charGrid.innerHTML = '';
+          charList.forEach((ch) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `char-pick-btn ${ch.id === myCharId ? 'active' : ''}`;
+            b.textContent = `${ch.name} (${ch.gender === 'F' ? 'Fem' : 'Masc'})`;
+            b.addEventListener('click', () => {
+              myCharId = ch.id;
+              renderCharOptions();
+              if (conn && conn.open) {
+                conn.send({ type: 'setChar', charId: myCharId });
+              }
+            });
+            charGrid.appendChild(b);
+          });
+        }
+
+        function connectRoom(code) {
+          const clean = String(code || '').replace(/\D/g, '').slice(0, 4);
+          if (clean.length !== 4) {
+            bannerTitle.textContent = 'DIGITE OS 4 NÚMEROS DA SALA';
+            return;
+          }
+          roomLabel.textContent = `SALA ${clean}`;
+          bannerTitle.textContent = 'CONECTANDO NA TV...';
+          topBanner.classList.remove('connected');
+          manualModal.classList.add('hidden');
+
+          if (peer) peer.destroy();
+          peer = new window.Peer({
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+              ],
+            },
+          });
+
+          peer.on('open', () => {
+            conn = peer.connect(`superbarreiras-${clean}`, { reliable: false });
+            conn.on('open', () => {
+              bannerTitle.textContent = 'CONECTADO · PREPARANDO RAIA...';
+              topBanner.classList.add('connected');
+            });
+            conn.on('data', (msg) => {
+              if (!msg) return;
+              if (msg.type === 'assigned') {
+                myLane = msg.lane;
+                myCharId = msg.charId || myCharId;
+                if (Array.isArray(msg.characters)) charList = msg.characters;
+                bannerTitle.textContent = `RAIA ${myLane + 1} (${msg.color.name.toUpperCase()})`;
+                topBanner.style.borderColor = msg.color.hex;
+                renderCharOptions();
+              } else if (msg.type === 'full') {
+                bannerTitle.textContent = 'SALA LOTADA (6/6 JOGADORES)';
+              } else if (msg.type === 'vibrate' && navigator.vibrate) {
+                navigator.vibrate(msg.ms);
+              }
+            });
+            conn.on('close', () => {
+              bannerTitle.textContent = 'DESCONECTADO DA TV';
+              topBanner.classList.remove('connected');
+            });
+          });
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const sala = params.get('sala');
+        renderCharOptions();
+        if (sala) {
+          connectRoom(sala);
+        } else {
+          manualModal.classList.remove('hidden');
+        }
+
+        openManualBtn.addEventListener('click', () => manualModal.classList.remove('hidden'));
+        manualCancel.addEventListener('click', () => manualModal.classList.add('hidden'));
+        manualConnect.addEventListener('click', () => connectRoom(manualInput.value));
+
+        openCharBtn.addEventListener('click', () => charModal.classList.remove('hidden'));
+        charCloseBtn.addEventListener('click', () => charModal.classList.add('hidden'));
+
+        /* D-Pad: Direita = Correr, Esquerda = Frear */
+        let dpadPointer = null;
+        function updateDpad(clientX, clientY) {
+          const r = dpadEl.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const ox = clientX - cx;
+          const dead = r.width * 0.08;
+
+          const right = ox > dead;
+          const left = ox < -dead * 1.4;
+
+          arrRight.classList.toggle('active', right);
+          arrLeft.classList.toggle('active', left);
+
+          inputState.run = right;
+          inputState.brake = left;
+          sendInput(false);
+        }
+
+        function clearDpad() {
+          arrRight.classList.remove('active');
+          arrLeft.classList.remove('active');
+          inputState.run = false;
+          inputState.brake = false;
+          sendInput(false);
+        }
+
+        dpadEl.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          dpadPointer = e.pointerId;
+          dpadEl.setPointerCapture(e.pointerId);
+          updateDpad(e.clientX, e.clientY);
+        });
+        dpadEl.addEventListener('pointermove', (e) => {
+          if (e.pointerId === dpadPointer) updateDpad(e.clientX, e.clientY);
+        });
+        const endDpad = (e) => {
+          if (e.pointerId !== dpadPointer) return;
+          dpadPointer = null;
+          clearDpad();
+        };
+        dpadEl.addEventListener('pointerup', endDpad);
+        dpadEl.addEventListener('pointercancel', endDpad);
+
+        /* Botões ABXY */
+        function bindActionBtn(el, stateKey, isJump = false) {
+          let activePointer = null;
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            activePointer = e.pointerId;
+            el.setPointerCapture(e.pointerId);
+            el.classList.add('pressed');
+            if (isJump) {
+              sendInput(true);
+            } else if (stateKey) {
+              inputState[stateKey] = true;
+              sendInput(false);
+            }
+          });
+          const release = (e) => {
+            if (e.pointerId !== activePointer) return;
+            activePointer = null;
+            el.classList.remove('pressed');
+            if (stateKey) {
+              inputState[stateKey] = false;
+              sendInput(false);
+            }
+          };
+          el.addEventListener('pointerup', release);
+          el.addEventListener('pointercancel', release);
+        }
+
+        bindActionBtn(btnB, null, true);
+        bindActionBtn(btnY, 'wave', false);
+        bindActionBtn(btnA, 'lookSide', false);
+        bindActionBtn(btnX, 'runBackwards', false);
+
+        /* START & SELECT */
+        btnStart.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          btnStart.classList.add('pressed');
+          if (conn && conn.open) conn.send({ type: 'meta', action: 'start' });
+        });
+        btnStart.addEventListener('pointerup', () => btnStart.classList.remove('pressed'));
+        btnStart.addEventListener('pointercancel', () => btnStart.classList.remove('pressed'));
+
+        btnSelect.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          btnSelect.classList.add('pressed');
+          if (conn && conn.open) conn.send({ type: 'meta', action: 'cam' });
+        });
+        btnSelect.addEventListener('pointerup', () => btnSelect.classList.remove('pressed'));
+        btnSelect.addEventListener('pointercancel', () => btnSelect.classList.remove('pressed'));
+      })();
+    </script>
+  </body>
+</html>
