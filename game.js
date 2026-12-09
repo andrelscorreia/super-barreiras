@@ -1492,20 +1492,19 @@
 
       const genderLabel = charDef.gender === 'F' ? 'Feminino' : 'Masculino';
 
-      const npcToggleHtml =
+      const topRightHtml =
         i > 0 && !connected
-          ? `<button type="button" class="mini-char-btn" data-toggle-npc="${i}" title="Adicionar ou remover NPC nesta raia">${slot.hasBot ? 'Tirar NPC' : '+ Add NPC'}</button>`
-          : '';
+          ? `<button type="button" class="mini-char-btn" data-toggle-npc="${i}" title="Adicionar ou remover NPC nesta raia">${slot.hasBot ? 'NPC: Sim ✕' : '+ Add NPC'}</button>`
+          : `<span class="slot-status ${connected ? 'ok' : ''}">${statusText}</span>`;
 
       card.innerHTML = `
         <div class="slot-top">
           <span class="slot-lane" style="color:${laneCol.hex}">RAIA ${i + 1} · ${laneCol.name.toUpperCase()}</span>
-          <span class="slot-status ${connected ? 'ok' : ''}">${statusText}</span>
+          ${topRightHtml}
         </div>
         <div class="slot-char-row">
           <span class="slot-char-name">${charDef.name} (${genderLabel})</span>
           <div class="slot-char-btns">
-            ${npcToggleHtml}
             <button type="button" class="mini-char-btn" data-lane="${i}" data-gender="F" title="Escolher Personagem Feminino">Fem</button>
             <button type="button" class="mini-char-btn" data-lane="${i}" data-gender="M" title="Escolher Personagem Masculino">Masc</button>
           </div>
