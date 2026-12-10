@@ -24,6 +24,9 @@
   const previewParam = new URLSearchParams(window.location.search).get('preview');
   const isPreviewMode = previewParam === '1' || previewParam === 'true';
 
+  const ua = navigator.userAgent || '';
+  const isSmartTv = /SmartTV|Tizen|NetCast|WebTV|HbbTV|Web0S|VIDAA|CrKey|BRAVIA|AFTB|AFTT|AFTS|Shield/i.test(ua);
+
   /* ==========================================================================
    * CONSTANTES & PERFIS DOS 6 PERSONAGENS (3 FEMININO, 3 MASCULINO)
    * ========================================================================== */
@@ -310,6 +313,7 @@
   const startRaceBtn = document.getElementById('start-race-btn');
   const toggleCamBtn = document.getElementById('toggle-cam-btn');
   const toggleFocusBtn = document.getElementById('toggle-focus-btn');
+  const qualityBtn = document.getElementById('quality-btn');
   const npcAddBtn = document.getElementById('npc-add-btn');
   const npcRemoveBtn = document.getElementById('npc-remove-btn');
   const muteBtn = document.getElementById('mute-btn');
@@ -351,19 +355,32 @@
     if ('legacyMode' in THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
   }
 
+  const stadiumFog = new THREE.FogExp2(0x9bd7ff, 0.0028);
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x5eb8ff);
-  scene.fog = new THREE.FogExp2(0x9bd7ff, 0.0028);
+  scene.fog = stadiumFog;
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.4, 420);
   camera.position.set(-14, 7.5, 10);
 
+  function computeTargetPixelRatio(tier) {
+    if (isSoftwareGl) return 1;
+    if (tier === 'ultra') {
+      return Math.min(0.65, 768 / Math.max(window.innerWidth, 768));
+    }
+    if (tier === 'light') {
+      return Math.min(0.9, 1180 / Math.max(window.innerWidth, 1180));
+    }
+    return Math.min(window.devicePixelRatio || 1, 1.75);
+  }
+
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isSoftwareGl && window.innerWidth < 1920,
+    antialias: !isSoftwareGl && !isSmartTv && window.innerWidth < 1920,
     powerPreference: 'high-performance',
   });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(computeTargetPixelRatio(isSmartTv ? 'light' : 'normal'));
   if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
   } else if (THREE.sRGBEncoding) {
@@ -371,7 +388,7 @@
   }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
-  renderer.shadowMap.enabled = !isSoftwareGl;
+  renderer.shadowMap.enabled = !isSoftwareGl && !isSmartTv;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   mountEl.appendChild(renderer.domElement);
 
@@ -385,7 +402,7 @@
 
   const sunLight = new THREE.DirectionalLight(0xfff5db, 1.38);
   sunLight.position.set(16, 36, 22);
-  sunLight.castShadow = !isSoftwareGl;
+  sunLight.castShadow = !isSoftwareGl && !isSmartTv;
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 4;
   sunLight.shadow.camera.far = 120;
@@ -583,8 +600,13 @@
   }
 
   function spawnParticles(x, y, z, colors, count = 10, speedMul = 1) {
-    const cap = isSoftwareGl ? 36 : 110;
-    const n = isSoftwareGl ? Math.max(2, Math.ceil(count * 0.45)) : count;
+    const cap = isSoftwareGl || activeTier === 'light' ? 36 : activeTier === 'ultra' ? 14 : 110;
+    const n =
+      isSoftwareGl || activeTier === 'light'
+        ? Math.max(2, Math.ceil(count * 0.45))
+        : activeTier === 'ultra'
+          ? Math.max(1, Math.ceil(count * 0.2))
+          : count;
     for (let i = 0; i < n; i++) {
       if (particles.length >= cap) {
         const old = particles.shift();
@@ -926,6 +948,8 @@
    * ========================================================================== */
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
+  const stadiumDecorGroup = new THREE.Group();
+  const fansGroup = new THREE.Group();
 
   let trackDistance = 100;
   let obstacles = []; // { x, type: 'hurdle' | 'steeple', hasWater: boolean, clearHeight: number, laneMeshes: [], knockedBy: boolean[] }
@@ -938,7 +962,13 @@
   }
 
   function buildStadiumAndCourse(distMeters) {
+    clearGroup(stadiumDecorGroup);
+    clearGroup(fansGroup);
     clearGroup(worldGroup);
+    worldGroup.add(stadiumDecorGroup);
+    worldGroup.add(fansGroup);
+    stadiumDecorGroup.visible = activeTier !== 'ultra';
+    fansGroup.visible = activeTier === 'normal';
     obstacles = [];
     trackDistance = distMeters;
 
@@ -1056,6 +1086,12 @@
     // 7. Arquibancadas, Placas Publicitárias e Torres de Luz ao longo da pista (lado de trás z < 0)
     const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
     const seatColors = [0x2563eb, 0xdc2626, 0xfacc15, 0x22c55e, 0xf8fafc];
+    const fanMats = seatColors.map((col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 }));
+    const fanGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.85, 8);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.4 });
+    const poleGeo = new THREE.CylinderGeometry(0.18, 0.25, 13, 8);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    const lampGeo = new THREE.BoxGeometry(2.6, 0.9, 0.6);
     const adMat1 = new THREE.MeshStandardMaterial({ map: createSignTexture('CANTO DO SOSSEGO', '#091428', '#facc15'), roughness: 0.6 });
     const adMat2 = new THREE.MeshStandardMaterial({ map: createSignTexture('SUPER BARREIRAS 3D', '#7f1d1d', '#ffffff'), roughness: 0.6 });
     const adMat3 = new THREE.MeshStandardMaterial({ map: createSignTexture('CORRIDA EM FAMILIA', '#14532d', '#fde047'), roughness: 0.6 });
@@ -1069,45 +1105,35 @@
       const ad = new THREE.Mesh(new THREE.BoxGeometry(10, 1.35, 0.25), adMats[s % adMats.length]);
       ad.position.set(sx, 0.68, -TRACK_WIDTH / 2 - 2.4);
       ad.castShadow = true;
-      worldGroup.add(ad);
+      stadiumDecorGroup.add(ad);
 
       // Arquibancada de 3 degraus
       for (let tier = 0; tier < 3; tier++) {
         const bench = new THREE.Mesh(new THREE.BoxGeometry(segLen - 2, 0.9, 2.2), standMat);
         bench.position.set(sx, 0.45 + tier * 0.95, -TRACK_WIDTH / 2 - 5.0 - tier * 2.2);
         bench.receiveShadow = true;
-        worldGroup.add(bench);
+        stadiumDecorGroup.add(bench);
 
-        // Torcedores estilizados coloridos (blocos animados por altura)
+        // Torcedores estilizados coloridos (ocultos no modo Leve/TV para cortar draw calls)
         if (!isSoftwareGl || tier === 0) {
           for (let f = 0; f < 6; f++) {
-            const fanMat = new THREE.MeshStandardMaterial({
-              color: seatColors[(s + tier + f) % seatColors.length],
-              roughness: 0.7,
-            });
-            const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.85, 8), fanMat);
+            const fan = new THREE.Mesh(fanGeo, fanMats[(s + tier + f) % fanMats.length]);
             fan.position.set(sx - segLen * 0.38 + f * 3.8 + (tier % 2) * 1.4, 1.3 + tier * 0.95, -TRACK_WIDTH / 2 - 5.0 - tier * 2.2);
-            worldGroup.add(fan);
+            fansGroup.add(fan);
           }
         }
       }
 
       // Poste de iluminação do estádio a cada 2 segmentos
       if (s % 2 === 0) {
-        const pole = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.18, 0.25, 13, 8),
-          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.4 })
-        );
+        const pole = new THREE.Mesh(poleGeo, poleMat);
         pole.position.set(sx, 6.5, -TRACK_WIDTH / 2 - 12.2);
-        worldGroup.add(pole);
+        stadiumDecorGroup.add(pole);
 
-        const headLamp = new THREE.Mesh(
-          new THREE.BoxGeometry(2.6, 0.9, 0.6),
-          new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
-        );
+        const headLamp = new THREE.Mesh(lampGeo, lampMat);
         headLamp.position.set(sx, 13.0, -TRACK_WIDTH / 2 - 11.8);
         headLamp.rotation.x = 0.35;
-        worldGroup.add(headLamp);
+        stadiumDecorGroup.add(headLamp);
       }
     }
 
@@ -1278,6 +1304,11 @@
   const FOCUS_LABELS = { leader: '1º Colocado', players: 'Jogadores' };
   const DENSITY_LABELS = { low: 'Baixo', medium: 'Médio', high: 'Máximo' };
 
+  let gameMode = 'single'; // 'single' | 'tournament'
+  let qualityMode = 'auto'; // 'auto' | 'normal' | 'light' | 'ultra'
+  let activeTier = isSmartTv ? 'light' : 'normal';
+  let autoDowngradeLevel = 0;
+
   try {
     const savedCam = localStorage.getItem('superbarreiras_cam');
     if (savedCam === 'back' || savedCam === '45' || savedCam === 'side') camMode = savedCam;
@@ -1285,9 +1316,11 @@
     if (savedFocus === 'leader' || savedFocus === 'players') camFocus = savedFocus;
     const savedDensity = localStorage.getItem('superbarreiras_density');
     if (savedDensity === 'low' || savedDensity === 'medium' || savedDensity === 'high') obstacleDensity = savedDensity;
+    const savedQuality = localStorage.getItem('superbarreiras_quality');
+    if (savedQuality === 'auto' || savedQuality === 'normal' || savedQuality === 'light' || savedQuality === 'ultra') {
+      qualityMode = savedQuality;
+    }
   } catch (_) {}
-
-  let gameMode = 'single'; // 'single' | 'tournament'
   const TOURNAMENT_DISTS = [100, 300, 500];
   let tournamentStage = 0; // 0..2
   let tournamentStats = Array.from({ length: MAX_PLAYERS }, (_, i) => ({
@@ -1796,6 +1829,81 @@
   toggleFocusBtn.addEventListener('click', () => {
     setCameraFocus(camFocus === 'leader' ? 'players' : 'leader');
   });
+
+  function applyQualityMode(mode, autoTier = 0, persist = true) {
+    if (mode !== 'auto' && mode !== 'normal' && mode !== 'light' && mode !== 'ultra') mode = 'auto';
+    qualityMode = mode;
+    autoDowngradeLevel = mode === 'auto' ? autoTier : 0;
+
+    let tier = mode;
+    if (mode === 'auto') {
+      if (autoTier >= 2) tier = 'ultra';
+      else if (autoTier === 1) tier = 'light';
+      else tier = isSmartTv ? 'light' : 'normal';
+    }
+    activeTier = tier;
+
+    const isNormal = tier === 'normal';
+    const isUltra = tier === 'ultra';
+
+    renderer.setPixelRatio(computeTargetPixelRatio(tier));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = isUltra ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+
+    const wantShadows = !isSoftwareGl && isNormal;
+    if (renderer.shadowMap.enabled !== wantShadows) {
+      renderer.shadowMap.enabled = wantShadows;
+      renderer.shadowMap.autoUpdate = wantShadows;
+      sunLight.castShadow = wantShadows;
+      scene.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => (m.needsUpdate = true));
+          else obj.material.needsUpdate = true;
+        }
+      });
+    } else {
+      sunLight.castShadow = wantShadows;
+    }
+
+    scene.fog = isNormal ? stadiumFog : null;
+    rimLight.visible = isNormal;
+    hemiLight.intensity = isUltra ? 1.0 : tier === 'light' ? 0.88 : 0.72;
+    sunLight.intensity = isUltra ? 1.15 : tier === 'light' ? 1.28 : 1.38;
+
+    fansGroup.visible = isNormal;
+    stadiumDecorGroup.visible = !isUltra;
+
+    if (persist) {
+      try { localStorage.setItem('superbarreiras_quality', mode); } catch (_) {}
+    }
+
+    document.querySelectorAll('[data-quality]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.quality === mode);
+    });
+    if (qualityBtn) {
+      const dockLabels = {
+        auto: tier === 'ultra' ? 'Gráficos: Ultra Leve (Auto)' : tier === 'light' ? 'Gráficos: Leve (Auto)' : 'Gráficos: Auto',
+        normal: 'Gráficos: Normal (PC)',
+        light: 'Gráficos: Leve (TV)',
+        ultra: 'Gráficos: Ultra Leve',
+      };
+      qualityBtn.textContent = dockLabels[mode] || 'Gráficos: Auto';
+    }
+  }
+
+  document.querySelectorAll('[data-quality]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyQualityMode(btn.dataset.quality, 0, true);
+    });
+  });
+
+  if (qualityBtn) {
+    qualityBtn.addEventListener('click', () => {
+      const order = ['auto', 'light', 'ultra', 'normal'];
+      const next = order[(order.indexOf(qualityMode) + 1) % order.length];
+      applyQualityMode(next, 0, true);
+    });
+  }
 
   function syncMuteButtons() {
     const label = muted ? 'Som: Mudo' : 'Som: Ligado';
@@ -2564,6 +2672,10 @@
    * ========================================================================== */
   const clock = new THREE.Clock();
   let frameId = 0;
+  let lastFrameNow = performance.now();
+  let fpsSampleMs = 0;
+  let fpsSampleCount = 0;
+  let fpsLowWindows = 0;
 
   function afterDraw(cb) {
     const gl = renderer.getContext();
@@ -2594,6 +2706,31 @@
   }
 
   function tick() {
+    const now = performance.now();
+    const realFrameMs = now - lastFrameNow;
+    lastFrameNow = now;
+
+    if (!isSoftwareGl && qualityMode === 'auto' && activeTier !== 'ultra' && realFrameMs > 0 && realFrameMs < 250) {
+      fpsSampleMs += realFrameMs;
+      fpsSampleCount++;
+      if (fpsSampleCount >= 30) {
+        const avgMs = fpsSampleMs / fpsSampleCount;
+        fpsSampleMs = 0;
+        fpsSampleCount = 0;
+        const limitMs = activeTier === 'normal' ? 40 : 48;
+        if (avgMs > limitMs) {
+          fpsLowWindows++;
+          if (fpsLowWindows >= 2) {
+            fpsLowWindows = 0;
+            const nextTier = activeTier === 'normal' ? 1 : 2;
+            applyQualityMode('auto', nextTier, false);
+          }
+        } else {
+          fpsLowWindows = 0;
+        }
+      }
+    }
+
     const dt = Math.min(0.05, clock.getDelta());
     totalTime += dt;
 
@@ -2737,12 +2874,14 @@
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(computeTargetPixelRatio(activeTier));
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
   /* ==========================================================================
    * INICIALIZAÇÃO
    * ========================================================================== */
+  applyQualityMode(qualityMode, 0, false);
   setCameraMode(camMode);
   setCameraFocus(camFocus);
   setObstacleDensity(obstacleDensity, false);
